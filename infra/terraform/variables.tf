@@ -53,15 +53,6 @@ variable "aws_region" {
 # ------------------------------------------------------------------------------
 # Terraform execution and bootstrap state
 # ------------------------------------------------------------------------------
-variable "terraform_execution_role_name" {
-  description = "Name of the IAM role, created by infra/bootstrap, that the AWS provider assumes"
-  type        = string
-
-  validation {
-    condition     = length(trimspace(var.terraform_execution_role_name)) > 0
-    error_message = "terraform_execution_role_name must not be empty."
-  }
-}
 
 variable "bootstrap_state_bucket_name" {
   description = "S3 bucket holding the infra/bootstrap state (read for the EKS role ARNs)"
