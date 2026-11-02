@@ -15,8 +15,4 @@ provider "aws" {
   default_tags {
     tags = local.common_tags
   }
-
-  assume_role {
-    role_arn = "arn:aws:iam::${var.aws_account_id}:role/${var.terraform_execution_role_name}"
-  }
 }
