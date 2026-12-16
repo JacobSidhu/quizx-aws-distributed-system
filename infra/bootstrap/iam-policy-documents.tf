@@ -1,99 +1,90 @@
 # ==============================================================================
 # IAM policy documents
 # ==============================================================================
-# Policy JSON is kept as HCL objects in locals and wrapped by the resources in
-# iam-policies.tf. Keeping documents separate from resources makes the actual
+# The policy JSON, written as HCL objects. iam-policies.tf wraps each one in a
+# managed policy. Keeping the documents apart from the resources makes the
 # permissions easy to review on their own.
 #
 # Least-privilege techniques used throughout:
-#   - Region lock:  aws:RequestedRegion / ec2:Region = the deployment region
-#   - Name scope:   resources must match "<project>-<environment>-*"
-#   - Tag scope:    aws:RequestTag / aws:ResourceTag must carry the project's
-#                   Project, Environment, and ManagedBy tags
-#   - PassRole:     only the bootstrap EKS roles, only to EKS or EC2
+#
+#   Region lock   aws:RequestedRegion / ec2:Region equals the deployment region
+#   Name scope    resource ARNs limited to "<name_prefix>-*"
+#   Tag scope     aws:RequestTag / aws:ResourceTag must carry the project's
+#                 Project, Environment and ManagedBy tags
+#   PassRole      only the two bootstrap EKS roles, only to EKS or EC2
+#
+# Describe/List calls that IAM cannot scope to a resource use Resource "*",
+# locked to the region where the condition key allows it.
 # ==============================================================================
 locals {
   # ----------------------------------------------------------------------------
-  # Terraform caller (attached to the IAM user)
+  # GitHub runner role: Terraform state
   # ----------------------------------------------------------------------------
-  # The minimum the caller needs before assuming the execution role: list and
-  # read/write the two state objects and their lock files, assume the role,
-  # and run a few tag-scoped deployment checks.
+  # Read and write the main stack's state, and manage its S3-native lock file.
+  # Bootstrap state is not included: bootstrap runs with its own credentials,
+  # never as this role.
   # ----------------------------------------------------------------------------
-  terraform_caller_policy_document = {
+  github_runner_terraform_state_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ListBootstrapStatePath"
-        Action   = "s3:ListBucket"
-        Effect   = "Allow"
-        Resource = "arn:aws:s3:::${var.tf_bootstrap_state_bucket_name}"
-        Condition = {
-          StringEquals = {
-            "s3:prefix" = [
-              var.tf_bootstrap_state_key,
-              "${var.tf_bootstrap_state_key}.tflock"
-            ]
-          }
-        }
-      },
-      {
         Sid      = "ListMainStatePath"
-        Action   = "s3:ListBucket"
         Effect   = "Allow"
-        Resource = "arn:aws:s3:::${local.main_state_bucket_name}"
+        Action   = "s3:ListBucket"
+        Resource = "arn:aws:s3:::${local.project.state_bucket_name}"
         Condition = {
           StringEquals = {
             "s3:prefix" = [
-              var.tf_main_state_key,
-              "${var.tf_main_state_key}.tflock"
+              local.project.main_state_key,
+              local.project.main_state_lock_key
             ]
           }
         }
       },
       {
-        Sid = "ReadWriteTerraformState"
+        Sid    = "ReadWriteMainState"
+        Effect = "Allow"
         Action = [
           "s3:GetObject",
           "s3:PutObject"
         ]
-        Effect = "Allow"
-        Resource = [
-          "arn:aws:s3:::${var.tf_bootstrap_state_bucket_name}/${var.tf_bootstrap_state_key}",
-          "arn:aws:s3:::${local.main_state_bucket_name}/${var.tf_main_state_key}"
-        ]
+        Resource = "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_key}"
       },
       {
-        # S3-native state locking (backend use_lockfile = true) creates the
-        # lock object at the start of a run and deletes it at the end.
-        Sid = "ManageTerraformStateLocks"
+        # S3-native locking creates "<key>.tflock" at the start of a run and
+        # deletes it at the end, so DeleteObject is required.
+        Sid    = "ManageMainStateLock"
+        Effect = "Allow"
         Action = [
           "s3:GetObject",
           "s3:PutObject",
           "s3:DeleteObject"
         ]
-        Effect = "Allow"
-        Resource = [
-          "arn:aws:s3:::${var.tf_bootstrap_state_bucket_name}/${var.tf_bootstrap_state_key}.tflock",
-          "arn:aws:s3:::${local.main_state_bucket_name}/${var.tf_main_state_key}.tflock"
-        ]
-      },
-      {
-        Sid      = "AssumeTerraformExecutionRole"
-        Action   = "sts:AssumeRole"
-        Effect   = "Allow"
-        Resource = aws_iam_role.terraform_execution.arn
-      },
+        Resource = "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_lock_key}"
+      }
+    ]
+  }
+
+  # ----------------------------------------------------------------------------
+  # GitHub runner role: deployment checks
+  # ----------------------------------------------------------------------------
+  # Used during application deployment: wait for the project's ACM certificate,
+  # find security groups, and open/close temporary SSH rules on the project's
+  # tagged security groups.
+  # ----------------------------------------------------------------------------
+  github_runner_deployment_policy_document = {
+    Version = "2012-10-17"
+    Statement = [
       {
         Sid      = "WaitForManagedCertificate"
         Action   = "acm:DescribeCertificate"
         Effect   = "Allow"
-        Resource = "arn:aws:acm:${var.aws_region}:${var.aws_account_id}:certificate/*"
+        Resource = "arn:aws:acm:${local.project.region}:${local.project.account_id}:certificate/*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project"     = var.project_name
-            "aws:ResourceTag/Environment" = var.environment
-            "aws:ResourceTag/ManagedBy"   = var.managedby
+            "aws:ResourceTag/Project"     = local.project.name
+            "aws:ResourceTag/Environment" = local.project.environment
+            "aws:ResourceTag/ManagedBy"   = local.project.managedby
           }
         }
       },
@@ -104,7 +95,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "ec2:Region" = var.aws_region
+            "ec2:Region" = local.project.region
           }
         }
       },
@@ -115,12 +106,12 @@ locals {
           "ec2:RevokeSecurityGroupIngress"
         ]
         Effect   = "Allow"
-        Resource = "arn:aws:ec2:${var.aws_region}:${var.aws_account_id}:security-group/*"
+        Resource = "arn:aws:ec2:${local.project.region}:${local.project.account_id}:security-group/*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project"     = var.project_name
-            "aws:ResourceTag/Environment" = var.environment
-            "aws:ResourceTag/ManagedBy"   = var.managedby
+            "aws:ResourceTag/Project"     = local.project.name
+            "aws:ResourceTag/Environment" = local.project.environment
+            "aws:ResourceTag/ManagedBy"   = local.project.managedby
           }
         }
       }
@@ -128,12 +119,12 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: EC2 and VPC networking
+  # GitHub runner role: EC2 and VPC networking
   # ----------------------------------------------------------------------------
   # Describe calls cannot be resource-scoped in IAM, so they are allowed on
   # "*". All mutating calls are locked to the deployment region.
   # ----------------------------------------------------------------------------
-  terraform_execution_ec2_policy_document = {
+  github_runner_ec2_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -203,7 +194,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "ec2:Region" = var.aws_region
+            "ec2:Region" = local.project.region
           }
         }
       }
@@ -211,9 +202,9 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: Elastic Load Balancing (ALB)
+  # GitHub runner role: Elastic Load Balancing (ALB)
   # ----------------------------------------------------------------------------
-  terraform_execution_elbv2_policy_document = {
+  github_runner_elbv2_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -253,7 +244,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       }
@@ -261,12 +252,12 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: API Gateway
+  # GitHub runner role: API Gateway
   # ----------------------------------------------------------------------------
   # API Gateway authorises by HTTP verb on resource paths, so access is granted
   # per verb and locked to the deployment region.
   # ----------------------------------------------------------------------------
-  terraform_execution_apigateway_policy_document = {
+  github_runner_apigateway_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -284,7 +275,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       }
@@ -292,19 +283,17 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: ECR repositories
+  # GitHub runner role: ECR repositories
   # ----------------------------------------------------------------------------
   # Repository management only (no image push or pull), limited to
-  # repositories named "<project>-<environment>-*".
+  # repositories named "<name_prefix>-*".
   # ----------------------------------------------------------------------------
-  terraform_execution_ecr_policy_document = {
+  github_runner_ecr_policy_document = {
     Version = "2012-10-17"
-
     Statement = [
       {
         Sid    = "ManageECRRepositories"
         Effect = "Allow"
-
         Action = [
           "ecr:CreateRepository",
           "ecr:DeleteRepository",
@@ -321,19 +310,18 @@ locals {
           "ecr:SetRepositoryPolicy",
           "ecr:DeleteRepositoryPolicy"
         ]
-
-        Resource = "arn:aws:ecr:${var.aws_region}:${var.aws_account_id}:repository/${local.name_prefix}-*"
+        Resource = "arn:aws:ecr:${local.project.region}:${local.project.account_id}:repository/${local.name_prefix}-*"
       }
     ]
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: ACM certificates
+  # GitHub runner role: ACM certificates
   # ----------------------------------------------------------------------------
   # New certificates must be requested with the project tags, and existing ones
   # can only be managed if they carry those tags.
   # ----------------------------------------------------------------------------
-  terraform_execution_acm_policy_document = {
+  github_runner_acm_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -346,10 +334,10 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestTag/Project"     = var.project_name
-            "aws:RequestTag/Environment" = var.environment
-            "aws:RequestTag/ManagedBy"   = var.managedby
-            "aws:RequestedRegion"        = var.aws_region
+            "aws:RequestTag/Project"     = local.project.name
+            "aws:RequestTag/Environment" = local.project.environment
+            "aws:RequestTag/ManagedBy"   = local.project.managedby
+            "aws:RequestedRegion"        = local.project.region
           }
         }
       },
@@ -363,12 +351,12 @@ locals {
           "acm:RemoveTagsFromCertificate",
           "acm:ListTagsForCertificate"
         ]
-        Resource = "arn:aws:acm:${var.aws_region}:${var.aws_account_id}:certificate/*"
+        Resource = "arn:aws:acm:${local.project.region}:${local.project.account_id}:certificate/*"
         Condition = {
           StringEquals = {
-            "aws:ResourceTag/Project"     = var.project_name
-            "aws:ResourceTag/Environment" = var.environment
-            "aws:ResourceTag/ManagedBy"   = var.managedby
+            "aws:ResourceTag/Project"     = local.project.name
+            "aws:ResourceTag/Environment" = local.project.environment
+            "aws:ResourceTag/ManagedBy"   = local.project.managedby
           }
         }
       },
@@ -379,7 +367,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       }
@@ -387,12 +375,12 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: service-linked roles for ELB and API Gateway
+  # GitHub runner role: service-linked roles for ELB and API Gateway
   # ----------------------------------------------------------------------------
   # AWS creates these roles the first time each service is used in an account.
   # The statement allows only these two exact roles.
   # ----------------------------------------------------------------------------
-  terraform_execution_service_linked_roles_policy_document = {
+  github_runner_service_linked_roles_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -400,8 +388,8 @@ locals {
         Effect = "Allow"
         Action = "iam:CreateServiceLinkedRole"
         Resource = [
-          "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing",
-          "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
+          "arn:aws:iam::${local.project.account_id}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing",
+          "arn:aws:iam::${local.project.account_id}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
         ]
         Condition = {
           StringEquals = {
@@ -416,12 +404,12 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: SQS queues
+  # GitHub runner role: SQS queues
   # ----------------------------------------------------------------------------
   # Queue lifecycle only (create, configure, delete), never message access.
   # Creation requires the project tags.
   # ----------------------------------------------------------------------------
-  terraform_execution_sqs_policy_document = {
+  github_runner_sqs_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -431,12 +419,12 @@ locals {
           "sqs:CreateQueue",
           "sqs:TagQueue"
         ]
-        Resource = "arn:aws:sqs:${var.aws_region}:${var.aws_account_id}:${local.name_prefix}-*"
+        Resource = "arn:aws:sqs:${local.project.region}:${local.project.account_id}:${local.name_prefix}-*"
         Condition = {
           StringEquals = {
-            "aws:RequestTag/Project"     = var.project_name
-            "aws:RequestTag/Environment" = var.environment
-            "aws:RequestTag/ManagedBy"   = var.managedby
+            "aws:RequestTag/Project"     = local.project.name
+            "aws:RequestTag/Environment" = local.project.environment
+            "aws:RequestTag/ManagedBy"   = local.project.managedby
           }
         }
       },
@@ -451,10 +439,10 @@ locals {
           "sqs:TagQueue",
           "sqs:UntagQueue"
         ]
-        Resource = "arn:aws:sqs:${var.aws_region}:${var.aws_account_id}:${local.name_prefix}-*"
+        Resource = "arn:aws:sqs:${local.project.region}:${local.project.account_id}:${local.name_prefix}-*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       }
@@ -462,16 +450,16 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: RDS service-linked role
+  # GitHub runner role: RDS service-linked role
   # ----------------------------------------------------------------------------
-  terraform_execution_rds_service_linked_role_policy_document = {
+  github_runner_rds_service_linked_role_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
         Sid      = "CreateRdsServiceLinkedRole"
         Effect   = "Allow"
         Action   = "iam:CreateServiceLinkedRole"
-        Resource = "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/rds.amazonaws.com/AWSServiceRoleForRDS"
+        Resource = "arn:aws:iam::${local.project.account_id}:role/aws-service-role/rds.amazonaws.com/AWSServiceRoleForRDS"
         Condition = {
           StringEquals = {
             "iam:AWSServiceName" = "rds.amazonaws.com"
@@ -482,19 +470,17 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: VPC endpoints
+  # GitHub runner role: VPC endpoints
   # ----------------------------------------------------------------------------
   # Endpoint lifecycle plus the describe calls it depends on. Locked to the
   # deployment region.
   # ----------------------------------------------------------------------------
-  terraform_execution_vpc_endpoint_policy_document = {
+  github_runner_vpc_endpoint_policy_document = {
     Version = "2012-10-17"
-
     Statement = [
       {
         Sid    = "ManageVpcEndpoints"
         Effect = "Allow"
-
         Action = [
           "ec2:CreateVpcEndpoint",
           "ec2:ModifyVpcEndpoint",
@@ -511,12 +497,10 @@ locals {
           "ec2:CreateTags",
           "ec2:DeleteTags"
         ]
-
         Resource = "*"
-
         Condition = {
           StringEquals = {
-            "ec2:Region" = var.aws_region
+            "ec2:Region" = local.project.region
           }
         }
       }
@@ -524,11 +508,11 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: RDS
+  # GitHub runner role: RDS
   # ----------------------------------------------------------------------------
   # DB instances, subnet groups, and snapshots in this account and region.
   # ----------------------------------------------------------------------------
-  terraform_execution_rds_policy_document = {
+  github_runner_rds_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
@@ -543,7 +527,7 @@ locals {
           "rds:DescribePendingMaintenanceActions",
           "rds:ListTagsForResource"
         ]
-        Resource = "arn:aws:rds:${var.aws_region}:${var.aws_account_id}:*"
+        Resource = "arn:aws:rds:${local.project.region}:${local.project.account_id}:*"
       },
       {
         Sid    = "ManageRDSResources"
@@ -562,10 +546,10 @@ locals {
           "rds:AddTagsToResource",
           "rds:RemoveTagsFromResource"
         ]
-        Resource = "arn:aws:rds:${var.aws_region}:${var.aws_account_id}:*"
+        Resource = "arn:aws:rds:${local.project.region}:${local.project.account_id}:*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       }
@@ -573,20 +557,18 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # Execution role: EKS
+  # GitHub runner role: EKS
   # ----------------------------------------------------------------------------
-  # Cluster and node group management for "<project>-<environment>-*". The
+  # Cluster and node group management for "<name_prefix>-*". The
   # role may pass only the two bootstrap EKS roles, and only to EKS or EC2,
   # which blocks privilege escalation through iam:PassRole.
   # ----------------------------------------------------------------------------
-  terraform_execution_eks_policy_document = {
+  github_runner_eks_policy_document = {
     Version = "2012-10-17"
-
     Statement = [
       {
         Sid    = "ManageEKSCluster"
         Effect = "Allow"
-
         Action = [
           "eks:CreateCluster",
           "eks:DescribeCluster",
@@ -597,13 +579,11 @@ locals {
           "eks:UntagResource",
           "eks:ListTagsForResource"
         ]
-
-        Resource = "arn:aws:eks:${var.aws_region}:${var.aws_account_id}:cluster/${local.name_prefix}-*"
+        Resource = "arn:aws:eks:${local.project.region}:${local.project.account_id}:cluster/${local.name_prefix}-*"
       },
       {
         Sid    = "ManageEKSNodeGroups"
         Effect = "Allow"
-
         Action = [
           "eks:CreateNodegroup",
           "eks:DescribeNodegroup",
@@ -614,23 +594,20 @@ locals {
           "eks:UntagResource",
           "eks:ListTagsForResource"
         ]
-
         Resource = [
-          "arn:aws:eks:${var.aws_region}:${var.aws_account_id}:cluster/${local.name_prefix}-*",
-          "arn:aws:eks:${var.aws_region}:${var.aws_account_id}:nodegroup/${local.name_prefix}-*"
+          "arn:aws:eks:${local.project.region}:${local.project.account_id}:cluster/${local.name_prefix}-*",
+          "arn:aws:eks:${local.project.region}:${local.project.account_id}:nodegroup/${local.name_prefix}-*"
         ]
       },
       {
         Sid    = "ReadEKS"
         Effect = "Allow"
-
         Action = [
           "eks:ListNodegroups",
           "eks:DescribeUpdate",
           "eks:ListUpdates"
         ]
-
-        Resource = "arn:aws:eks:${var.aws_region}:${var.aws_account_id}:*"
+        Resource = "arn:aws:eks:${local.project.region}:${local.project.account_id}:*"
       },
       {
         # eks:ListClusters has no resource-level permissions, so IAM only
@@ -641,7 +618,7 @@ locals {
         Resource = "*"
         Condition = {
           StringEquals = {
-            "aws:RequestedRegion" = var.aws_region
+            "aws:RequestedRegion" = local.project.region
           }
         }
       },
@@ -652,12 +629,11 @@ locals {
           "iam:GetRole",
           "iam:ListAttachedRolePolicies"
         ]
-
         Resource = [
-          aws_iam_role.eks_cluster.arn,
-          aws_iam_role.eks_node.arn,
-          "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/eks.amazonaws.com/*",
-          "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/eks-nodegroup.amazonaws.com/*"
+          aws_iam_role.eks_service.arn,
+          aws_iam_role.eks_node_group_service.arn,
+          "arn:aws:iam::${local.project.account_id}:role/aws-service-role/eks.amazonaws.com/*",
+          "arn:aws:iam::${local.project.account_id}:role/aws-service-role/eks-nodegroup.amazonaws.com/*"
         ]
       },
       {
@@ -665,7 +641,6 @@ locals {
         Effect   = "Allow"
         Action   = "iam:CreateServiceLinkedRole"
         Resource = "*"
-
         Condition = {
           StringEquals = {
             "iam:AWSServiceName" = [
@@ -678,14 +653,11 @@ locals {
       {
         Sid    = "PassEKSServiceRoles"
         Effect = "Allow"
-
         Action = "iam:PassRole"
-
         Resource = [
-          aws_iam_role.eks_cluster.arn,
-          aws_iam_role.eks_node.arn
+          aws_iam_role.eks_service.arn,
+          aws_iam_role.eks_node_group_service.arn
         ]
-
         Condition = {
           StringEquals = {
             "iam:PassedToService" = [
