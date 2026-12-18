@@ -40,10 +40,30 @@ resource "github_repository_environment" "quizx_env_sandbox" {
   }
 }
 
+# Allows only main to deploy to the environment. cd.yml deploys on pushes to
+# main, so jobs from any other branch are rejected before they reach AWS.
+resource "github_repository_environment_deployment_policy" "main" {
+  repository     = local.github.repo
+  environment    = github_repository_environment.quizx_env_sandbox.environment
+  branch_pattern = "main"
+}
+
 # Exposes the target account ID to workflows in this environment.
 resource "github_actions_environment_secret" "aws_account_id" {
   repository  = local.github.repo
   environment = local.github.environment
   secret_name = "AWS_ACCOUNT_ID"
   value       = local.project.account_id
+}
+
+# Passes the GitHub runner role ARN to workflows in this environment.
+# cd.yml reads it as secrets.AWS_DEPLOY_ROLE_ARN for
+# aws-actions/configure-aws-credentials. An environment secret overrides a
+# repository secret of the same name, so jobs in this environment always get
+# the role that this stack manages.
+resource "github_actions_environment_secret" "aws_deploy_role_arn" {
+  repository  = local.github.repo
+  environment = github_repository_environment.quizx_env_sandbox.environment
+  secret_name = "AWS_DEPLOY_ROLE_ARN"
+  value       = aws_iam_role.github_runner.arn
 }
