@@ -57,7 +57,9 @@ flowchart LR
 | Resource                                               | File        | Purpose                                                   |
 | ------------------------------------------------------ | ----------- | --------------------------------------------------------- |
 | `github_repository_environment.quizx_env_sandbox`      | `github.tf` | Deployment environment, limited by custom branch policies |
+| `github_repository_environment_deployment_policy.main` | `github.tf` | Allows only `main` to deploy to that environment          |
 | `github_actions_environment_secret.aws_account_id`     | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
+| `github_actions_environment_secret.aws_deploy_role_arn` | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
 | `data.github_user.this`, `data.github_repository.this` | `github.tf` | Looks up the immutable owner and repository IDs           |
 
 ### GitHub runner policies
@@ -87,7 +89,7 @@ The policies combine these guardrails:
 
 | Guardrail                 | Mechanism                                                                                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Federated identity        | CI authenticates with GitHub OIDC. The token's `sub` must name this repository by its immutable owner and repository IDs, and the `quizx-env-sandbox` branch. |
+| Federated identity        | CI authenticates with GitHub OIDC. The token's `sub` must name this repository by its immutable owner and repository IDs, and the job must run in the `quizx-env-sandbox` environment. |
 | Account lock              | The AWS provider's `allowed_account_ids` refuses to run against any other account.                                                                           |
 | Region lock               | `aws:RequestedRegion` / `ec2:Region` must equal the deployment region.                                                                                        |
 | Name scope                | ARNs limited to `<name_prefix>-*` (SQS, ECR, EKS).                                                                                                            |
