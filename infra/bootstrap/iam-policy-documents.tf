@@ -20,47 +20,56 @@ locals {
   # ----------------------------------------------------------------------------
   # GitHub runner role: Terraform state
   # ----------------------------------------------------------------------------
-  # Read and write the main stack's state, and manage its S3-native lock file.
-  # Bootstrap state is not included: bootstrap runs with its own credentials,
-  # never as this role.
+  # List and read/write the bootstrap and main state objects, and manage their
+  # S3-native lock files.
   # ----------------------------------------------------------------------------
   github_runner_terraform_state_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ListMainStatePath"
-        Effect   = "Allow"
+        Sid      = "ListStatePath"
         Action   = "s3:ListBucket"
+        Effect   = "Allow"
         Resource = "arn:aws:s3:::${local.project.state_bucket_name}"
         Condition = {
           StringEquals = {
             "s3:prefix" = [
-              local.project.main_state_key,
-              local.project.main_state_lock_key
+              "${local.project.main_state_key}",
+              "${local.project.main_state_lock_key}"
             ]
           }
         }
       },
+
       {
-        Sid    = "ReadWriteMainState"
-        Effect = "Allow"
+        Sid = "ReadWriteTerraformState"
         Action = [
           "s3:GetObject",
           "s3:PutObject"
         ]
-        Resource = "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_key}"
-      },
-      {
-        # S3-native locking creates "<key>.tflock" at the start of a run and
-        # deletes it at the end, so DeleteObject is required.
-        Sid    = "ManageMainStateLock"
         Effect = "Allow"
-        Action = [
-          "s3:GetObject",
-          "s3:PutObject",
-          "s3:DeleteObject"
+        Resource = [
+          "arn:aws:s3:::${local.project.state_bucket_name}",
+          "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_key}",
+          "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_lock_key}"
         ]
-        Resource = "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_lock_key}"
+      },
+    ]
+  }
+
+  # ----------------------------------------------------------------------------
+  # GitHub runner role: STS
+  # ----------------------------------------------------------------------------
+  # Permission to assume the GitHub runner role.
+  # ----------------------------------------------------------------------------
+  github_runner_sts_policy_document = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "AssumeTerraformExecutionRole"
+        Action   = "sts:AssumeRole"
+        Effect   = "Allow"
+        Resource = aws_iam_role.github_runner.arn
       }
     ]
   }
