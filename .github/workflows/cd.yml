@@ -1,11 +1,13 @@
 name: Continuous Deployment
 
-# Pipeline: bootstrap (IAM) ──► infra (platform, creates ECR) ──► app (images)
+# Pipeline: infra (platform, creates ECR) ──► app (images)
 #
-# Each stage authenticates with GitHub OIDC; no long-lived AWS keys are used:
-#   bootstrap  AWS_BOOTSTRAP_ROLE_ARN  manages the project's IAM only
-#   infra/app  AWS_DEPLOY_ROLE_ARN     created by bootstrap; assumes the
-#                                      Terraform execution role, pushes images
+# infra/bootstrap is not deployed here: it is applied locally by an operator,
+# because it creates the OIDC trust and the role this workflow runs as.
+#
+# Both stages authenticate with GitHub OIDC; no long-lived AWS keys are used.
+# They run in the quizx-env-sandbox environment and assume the GitHub runner
+# role whose ARN bootstrap stores there as AWS_DEPLOY_ROLE_ARN.
 
 on:
   push:
@@ -13,19 +15,10 @@ on:
       - main
     paths:
       - "app/**"
-      - "infra/bootstrap/**"
       - "infra/terraform/**"
       - ".github/workflows/cd.yml"
   workflow_dispatch:
     inputs:
-      bootstrap_action:
-        description: "Bootstrap Terraform action"
-        required: true
-        default: plan
-        type: choice
-        options:
-          - plan
-          - apply
       infra_action:
         description: "Infrastructure Terraform action"
         required: true
@@ -56,7 +49,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.filter.outputs.app }}
-      bootstrap: ${{ steps.filter.outputs.bootstrap }}
       infra: ${{ steps.filter.outputs.infra }}
 
     steps:
@@ -70,81 +62,16 @@ jobs:
           filters: |
             app:
               - "app/**"
-            bootstrap:
-              - "infra/bootstrap/**"
             infra:
               - "infra/terraform/**"
 
-  bootstrap:
-    name: Bootstrap (IAM foundation)
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.bootstrap == 'true'
-    runs-on: ubuntu-latest
-    environment: bootstrap
-    defaults:
-      run:
-        working-directory: infra/bootstrap
-
-    env:
-      TF_IN_AUTOMATION: "true"
-      TF_VAR_aws_region: ${{ secrets.AWS_REGION }}
-      TF_VAR_aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
-      TF_VAR_tf_bootstrap_state_bucket_name: ${{ secrets.TF_BOOTSTRAP_STATE_BUCKET_NAME }}
-      TF_VAR_tf_bootstrap_state_key: ${{ secrets.TF_BOOTSTRAP_STATE_KEY }}
-      TF_VAR_tf_main_state_bucket_name: ${{ secrets.TF_STATE_BUCKET_NAME }}
-      TF_VAR_tf_main_state_key: ${{ secrets.TF_STATE_FILE_BACKEND_KEY }}
-      TF_VAR_quizx_iam_user: ${{ secrets.QUIZX_IAM_USER }}
-      TF_VAR_terraform_execution_role_name: ${{ secrets.QUIZX_IAM_ROLE }}
-      TF_VAR_eks_cluster_role_name: quizx-dev-eks-cluster-role
-      TF_VAR_eks_node_role_name: quizx-dev-eks-node-role
-      TF_VAR_github_repository: ${{ github.repository }}
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_BOOTSTRAP_ROLE_ARN }}
-          role-session-name: quizx-${{ github.job }}-${{ github.run_id }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-
-      - name: Terraform init
-        run: >-
-          terraform init -input=false
-          -backend-config="bucket=${{ secrets.TF_BOOTSTRAP_STATE_BUCKET_NAME }}"
-          -backend-config="key=${{ secrets.TF_BOOTSTRAP_STATE_KEY }}"
-          -backend-config="region=${{ env.AWS_REGION }}"
-
-      - name: Terraform validate
-        run: terraform validate
-
-      - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan
-
-      # Pushes to main apply automatically; manual runs apply only when
-      # "apply" is selected. Add required reviewers to the "bootstrap"
-      # environment to gate this step.
-      - name: Terraform apply
-        if: github.event_name == 'push' || inputs.bootstrap_action == 'apply'
-        run: terraform apply -input=false tfplan
-
   infra:
     name: Infrastructure (platform)
-    needs: [changes, bootstrap]
-    # Runs after bootstrap succeeds, or when bootstrap had nothing to do.
+    needs: changes
     if: >-
-      always() && !cancelled() && needs.bootstrap.result != 'failure' &&
-      (github.event_name == 'workflow_dispatch' ||
-      needs.changes.outputs.bootstrap == 'true' ||
+      github.event_name == 'workflow_dispatch' ||
       needs.changes.outputs.infra == 'true' ||
-      needs.changes.outputs.app == 'true')
+      needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     # Must match the environment in the runner role's OIDC trust policy
     # (infra/bootstrap, local.github_oidc_subject).
@@ -210,17 +137,14 @@ jobs:
       - name: Terraform plan
         if: >-
           github.event_name == 'workflow_dispatch' ||
-          needs.changes.outputs.bootstrap == 'true' ||
           needs.changes.outputs.infra == 'true'
         run: terraform plan -input=false -out=tfplan
 
-      # Pushes to main apply when infrastructure or IAM changed; manual runs
-      # apply only when "apply" is selected.
+      # Pushes to main apply when infrastructure changed; manual runs apply
+      # only when "apply" is selected.
       - name: Terraform apply
         if: >-
-          (github.event_name == 'push' &&
-          (needs.changes.outputs.bootstrap == 'true' ||
-          needs.changes.outputs.infra == 'true')) ||
+          (github.event_name == 'push' && needs.changes.outputs.infra == 'true') ||
           inputs.infra_action == 'apply'
         run: terraform apply -input=false tfplan
 
