@@ -26,9 +26,10 @@ resource "aws_iam_openid_connect_provider" "github" {
 # ------------------------------------------------------------------------------
 # GitHub runner role
 # ------------------------------------------------------------------------------
-# Only this repository can assume the role, identified by its immutable owner
-# and repository IDs (see github.tf). It holds only the per-service
-# provisioning policies.
+# Only jobs from this repository (identified by its immutable owner and
+# repository IDs) that run in the quizx-env-sandbox environment can assume the
+# role. The subject is built in github.tf. Workflows must set
+# "environment: quizx-env-sandbox" on every job that uses this role.
 # ------------------------------------------------------------------------------
 resource "aws_iam_role" "github_runner" {
   name        = local.project.github_runner_role
@@ -47,7 +48,7 @@ resource "aws_iam_role" "github_runner" {
         Condition = {
           StringEquals = {
             "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-            "token.actions.githubusercontent.com:sub" = "repo:${local.github.owner}@${data.github_user.this.id}/${local.github.repo}@${data.github_repository.this.repo_id}:ref:refs/heads/${local.github.environment}"
+            "token.actions.githubusercontent.com:sub" = local.github_oidc_subject
           }
         }
       }
