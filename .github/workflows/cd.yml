@@ -146,7 +146,9 @@ jobs:
       needs.changes.outputs.infra == 'true' ||
       needs.changes.outputs.app == 'true')
     runs-on: ubuntu-latest
-    environment: infrastructure
+    # Must match the environment in the runner role's OIDC trust policy
+    # (infra/bootstrap, local.github_oidc_subject).
+    environment: quizx-env-sandbox
     defaults:
       run:
         working-directory: infra/terraform
@@ -238,6 +240,8 @@ jobs:
       always() && !cancelled() && needs.infra.result == 'success' &&
       (github.event_name == 'workflow_dispatch' || needs.changes.outputs.app == 'true')
     runs-on: ubuntu-latest
+    # Must match the environment in the runner role's OIDC trust policy.
+    environment: quizx-env-sandbox
     strategy:
       fail-fast: false
       matrix:
