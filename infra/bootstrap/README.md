@@ -44,7 +44,6 @@ flowchart LR
 
 | Resource                                       | File              | Purpose                                                          |
 | ---------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| `aws_iam_openid_connect_provider.github`       | `iam-roles.tf`    | Trusts GitHub's OIDC issuer, so no AWS keys are stored in GitHub |
 | `aws_iam_role.github_runner`                   | `iam-roles.tf`    | Role that CI assumes to run `infra/terraform`                    |
 | `aws_iam_role.eks_service`                     | `iam-roles.tf`    | EKS control plane role, trusted by `eks.amazonaws.com`           |
 | `aws_iam_role.eks_node_group_service`          | `iam-roles.tf`    | EKS worker node role, trusted by `ec2.amazonaws.com`             |
@@ -155,8 +154,10 @@ The layout follows the [HashiCorp style guide](https://developer.hashicorp.com/t
 
 ### Prerequisites
 
-1. An S3 bucket for Terraform state (versioned, encrypted). This is the only
-   resource created by hand.
+1. An S3 bucket for Terraform state (versioned, encrypted), and the account's
+   GitHub OIDC provider (`https://token.actions.githubusercontent.com`, audience
+   `sts.amazonaws.com`). Both are created by hand; the runner role refers to
+   the provider by ARN.
 2. AWS credentials for an identity that may manage this stack's IAM resources
    (see `bootstrap-principal-policy.json.example`).
 3. A `GITHUB_TOKEN` allowed to manage environments and secrets on the
