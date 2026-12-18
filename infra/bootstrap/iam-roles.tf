@@ -13,23 +13,15 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# GitHub Actions OIDC identity provider
-# ------------------------------------------------------------------------------
-# Lets workflows exchange a short-lived GitHub OIDC token for temporary AWS
-# credentials, so no long-lived access keys are stored in GitHub.
-# ------------------------------------------------------------------------------
-resource "aws_iam_openid_connect_provider" "github" {
-  url            = "https://token.actions.githubusercontent.com"
-  client_id_list = ["sts.amazonaws.com"]
-}
-
-# ------------------------------------------------------------------------------
 # GitHub runner role
 # ------------------------------------------------------------------------------
 # Only jobs from this repository (identified by its immutable owner and
 # repository IDs) that run in the quizx-env-sandbox environment can assume the
 # role. The subject is built in github.tf. Workflows must set
 # "environment: quizx-env-sandbox" on every job that uses this role.
+#
+# The GitHub OIDC provider is a prerequisite: it already exists in the account
+# and is referenced by ARN, not managed here.
 # ------------------------------------------------------------------------------
 resource "aws_iam_role" "github_runner" {
   name        = local.project.github_runner_role
@@ -43,7 +35,7 @@ resource "aws_iam_role" "github_runner" {
         Effect = "Allow"
         Action = "sts:AssumeRoleWithWebIdentity"
         Principal = {
-          Federated = aws_iam_openid_connect_provider.github.arn
+          Federated = local.project.ocid_provider_arn
         }
         Condition = {
           StringEquals = {
