@@ -54,6 +54,15 @@ locals {
           "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_lock_key}"
         ]
       },
+
+      # Releasing the S3-native lock deletes the lock object. The state object
+      # itself cannot be deleted.
+      {
+        Sid      = "ReleaseTerraformStateLock"
+        Action   = "s3:DeleteObject"
+        Effect   = "Allow"
+        Resource = "arn:aws:s3:::${local.project.state_bucket_name}/${local.project.main_state_lock_key}"
+      },
     ]
   }
 
