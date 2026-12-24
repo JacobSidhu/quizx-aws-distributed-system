@@ -40,12 +40,20 @@ resource "github_repository_environment" "quizx_env_sandbox" {
   }
 }
 
-# Allows only main to deploy to the environment. infra.yml and app.yml deploy on
-# pushes to main, so jobs from any other branch are rejected before they reach AWS.
+# Allows main to deploy to the environment. Jobs from branches without a policy
+# here are rejected before they reach AWS.
 resource "github_repository_environment_deployment_policy" "main" {
   repository     = local.github.repo
   environment    = github_repository_environment.quizx_env_sandbox.environment
   branch_pattern = "main"
+}
+
+# Lets infra.yml plan from the v4 branch. The environment grants the runner role,
+# so code pushed to this branch gets the same AWS access as main.
+resource "github_repository_environment_deployment_policy" "feature_aws_v4" {
+  repository     = local.github.repo
+  environment    = github_repository_environment.quizx_env_sandbox.environment
+  branch_pattern = "feature/aws-v4"
 }
 
 # Exposes the target account ID to workflows in this environment.
