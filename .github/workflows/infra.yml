@@ -1,72 +1,35 @@
 name: Infrastructure
 
-# Plans and applies infra/terraform (the AWS platform). Application images are
-# built separately by app.yml.
-#
-# infra/bootstrap is not deployed here: it is applied locally by an operator,
-# because it creates the OIDC trust and the role this workflow runs as.
-#
-# Authenticates with GitHub OIDC; no long-lived AWS keys are used. The job runs
-# in the quizx-env-sandbox environment and assumes the GitHub runner role whose
-# ARN bootstrap stores there as AWS_DEPLOY_ROLE_ARN.
+# Checks and plans infra/cluster. Runs on pushes to main, or manually from the
+# Actions tab. It never applies changes.
 
 on:
   push:
     branches:
       - main
     paths:
-      - "infra/terraform/**"
+      - "infra/cluster/**"
+      - ".github/workflows/infra.yml"
   workflow_dispatch:
-    inputs:
-      infra_action:
-        description: "Infrastructure Terraform action"
-        required: true
-        default: plan
-        type: choice
-        options:
-          - plan
-          - apply
 
 permissions:
   id-token: write
   contents: read
 
-# Never cancel a running deployment: an interrupted terraform apply leaves the
-# state locked and resources half-changed.
 concurrency:
   group: infra
   cancel-in-progress: false
 
-env:
-  AWS_REGION: ${{ secrets.AWS_REGION }}
-  TERRAFORM_VERSION: 1.13.3
-
 jobs:
-  infra:
-    name: Infrastructure (platform)
+  plan:
+    name: Terraform plan
     runs-on: ubuntu-latest
-    # Must match the environment in the runner role's OIDC trust policy
-    # (infra/bootstrap, local.github_oidc_subject).
+    # Provides the secrets below and must match the runner role's OIDC trust
+    # policy (infra/bootstrap/github.tf).
     environment: quizx-env-sandbox
     defaults:
       run:
-        working-directory: infra/terraform
-
-    env:
-      TF_IN_AUTOMATION: "true"
-      TF_VAR_aws_region: ${{ secrets.AWS_REGION }}
-      TF_VAR_aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
-      TF_VAR_terraform_execution_role_name: ${{ secrets.QUIZX_IAM_ROLE }}
-      TF_VAR_bootstrap_state_bucket_name: ${{ secrets.TF_BOOTSTRAP_STATE_BUCKET_NAME }}
-      TF_VAR_bootstrap_state_file_key: ${{ secrets.TF_BOOTSTRAP_STATE_KEY }}
-      TF_VAR_rds_master_password: ${{ secrets.RDS_MASTER_PASSWORD }}
-      TF_VAR_public_route_config: '{ cidr_block = "0.0.0.0/0" }'
-      TF_VAR_service_ports: >-
-        { question_app = 4000, submit_app = 4200,
-        alb = 80, rds = 3306, vpc_link = 80 }
-      # The custom domain needs GoDaddy DNS records, which this
-      # workflow does not manage, so it stays disabled.
-      TF_VAR_enable_custom_domain: "false"
+        working-directory: infra/cluster
 
     steps:
       - name: Check out repository
@@ -77,30 +40,27 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           role-session-name: quizx-${{ github.job }}-${{ github.run_id }}
-          aws-region: ${{ env.AWS_REGION }}
+          aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-          terraform_wrapper: false
+          terraform_version: 1.13.3
 
       - name: Terraform init
         run: >-
           terraform init -input=false
-          -backend-config="bucket=${{ secrets.TF_STATE_BUCKET_NAME }}"
-          -backend-config="key=${{ secrets.TF_STATE_FILE_BACKEND_KEY }}"
-          -backend-config="region=${{ env.AWS_REGION }}"
+          -backend-config="bucket=${{ secrets.CLUSTER_BUCKET_NAME }}"
+          -backend-config="key=${{ secrets.CLUSTER_BUCKET_KEY }}"
+          -backend-config="region=${{ secrets.AWS_REGION }}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+
+      - name: Terraform format
+        run: terraform fmt -check -diff
 
       - name: Terraform validate
         run: terraform validate
 
-      # The plan file holds secret values, so it never leaves the runner.
       - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan
-
-      # Pushes to main always apply; manual runs apply only when "apply" is
-      # selected.
-      - name: Terraform apply
-        if: github.event_name == 'push' || inputs.infra_action == 'apply'
-        run: terraform apply -input=false tfplan
+        run: terraform plan -input=false
