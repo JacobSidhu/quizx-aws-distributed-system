@@ -1,0 +1,38 @@
+# ==============================================================================
+# Shared local values
+# ==============================================================================
+# Fixed settings for this stack. Change them here, not in the resource files.
+# ==============================================================================
+locals {
+  # Which account and region to deploy into.
+  aws = {
+    account_id = var.account_id
+    region     = "eu-west-2"
+  }
+
+  # Names and network layout. The two AZs let the platform survive losing one.
+  project = {
+    name                  = "quizx-aws-distributed-system"
+    environment           = "quizx-env-sandbox"
+    prefix                = "quizx"
+
+    # Public and private subnet ranges, all inside the VPC range.
+    vpc_cidr              = "10.0.0.0/16"
+    public_subnet_1_cidr  = "10.0.0.0/24"
+    public_subnet_2_cidr  = "10.0.1.0/24"
+    private_subnet_1_cidr = "10.0.16.0/20"
+    private_subnet_2_cidr = "10.0.32.0/20"
+
+    public_subnet_1_az  = "eu-west-2a"
+    public_subnet_2_az  = "eu-west-2b"
+    private_subnet_1_az = "eu-west-2a"
+    private_subnet_2_az = "eu-west-2b"
+  }
+
+  # Standard tags. The runner role's IAM rules rely on them.
+  common_tags = {
+    Project     = local.project.name
+    Environment = local.project.environment
+    ManagedBy   = "terraform"
+  }
+}
