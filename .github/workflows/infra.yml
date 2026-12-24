@@ -1,13 +1,12 @@
 name: Infrastructure
 
-# Checks and plans infra/cluster. Runs on pushes to main and feature/aws-v4, or
-# manually from the Actions tab. It never applies changes.
+# Checks and plans infra/cluster. Runs on pushes to main, or manually from the
+# Actions tab. It never applies changes.
 
 on:
   push:
     branches:
       - main
-      - feature/aws-v4
     paths:
       - "infra/cluster/**"
       - ".github/workflows/infra.yml"
