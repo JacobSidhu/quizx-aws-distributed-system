@@ -1,12 +1,13 @@
 name: Infrastructure
 
-# Checks and plans infra/cluster. Runs on pushes to main, or manually from the
-# Actions tab. It never applies changes.
+# Checks and plans infra/cluster. Runs on pushes to main and feature/aws-v4, or
+# manually from the Actions tab. It never applies changes.
 
 on:
   push:
     branches:
       - main
+      - feature/aws-v4
     paths:
       - "infra/cluster/**"
       - ".github/workflows/infra.yml"
@@ -27,6 +28,8 @@ jobs:
     # Provides the secrets below and must match the runner role's OIDC trust
     # policy (infra/bootstrap/github.tf).
     environment: quizx-env-sandbox
+    env:
+      TF_VAR_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
     defaults:
       run:
         working-directory: infra/cluster
