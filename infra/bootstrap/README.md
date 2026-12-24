@@ -56,7 +56,8 @@ flowchart LR
 | Resource                                               | File        | Purpose                                                   |
 | ------------------------------------------------------ | ----------- | --------------------------------------------------------- |
 | `github_repository_environment.quizx_env_sandbox`      | `github.tf` | Deployment environment, limited by custom branch policies |
-| `github_repository_environment_deployment_policy.main` | `github.tf` | Allows only `main` to deploy to that environment          |
+| `github_repository_environment_deployment_policy.main` | `github.tf` | Allows `main` to deploy to that environment               |
+| `github_repository_environment_deployment_policy.feature_aws_v4` | `github.tf` | Allows `feature/aws-v4` to deploy to that environment |
 | `github_actions_environment_secret.aws_account_id`     | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
 | `github_actions_environment_secret.aws_deploy_role_arn` | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
 | `github_actions_environment_secret.cluster_bucket_name` | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME` |
