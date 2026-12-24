@@ -24,7 +24,7 @@ bootstrap granted it.
 flowchart LR
     subgraph GitHub
         GA[GitHub Actions job]
-        ENV[Environment quizx-env-sandbox<br/>secret AWS_ACCOUNT_ID]
+        ENV[Environment quizx-env-sandbox<br/>secrets AWS_ACCOUNT_ID, AWS_DEPLOY_ROLE_ARN,<br/>CLUSTER_BUCKET_NAME, CLUSTER_BUCKET_KEY]
     end
 
     subgraph AWS IAM
@@ -59,6 +59,8 @@ flowchart LR
 | `github_repository_environment_deployment_policy.main` | `github.tf` | Allows only `main` to deploy to that environment          |
 | `github_actions_environment_secret.aws_account_id`     | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
 | `github_actions_environment_secret.aws_deploy_role_arn` | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
+| `github_actions_environment_secret.cluster_bucket_name` | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME` |
+| `github_actions_environment_secret.cluster_bucket_key` | `github.tf` | Exposes the cluster state key as `CLUSTER_BUCKET_KEY`     |
 | `data.github_user.this`, `data.github_repository.this` | `github.tf` | Looks up the immutable owner and repository IDs           |
 
 ### GitHub runner policies
