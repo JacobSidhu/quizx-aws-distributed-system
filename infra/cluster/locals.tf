@@ -12,9 +12,9 @@ locals {
 
   # Names and network layout. The two AZs let the platform survive losing one.
   project = {
-    name                  = "quizx-aws-distributed-system"
-    environment           = "quizx-env-sandbox"
-    prefix                = "quizx"
+    name        = "quizx-aws-distributed-system"
+    environment = "quizx-env-sandbox"
+    prefix      = "quizx"
 
     # Public and private subnet ranges, all inside the VPC range.
     vpc_cidr              = "10.0.0.0/16"
