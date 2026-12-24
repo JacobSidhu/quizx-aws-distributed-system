@@ -89,21 +89,13 @@ jobs:
       TF_VAR_terraform_execution_role_name: ${{ secrets.QUIZX_IAM_ROLE }}
       TF_VAR_bootstrap_state_bucket_name: ${{ secrets.TF_BOOTSTRAP_STATE_BUCKET_NAME }}
       TF_VAR_bootstrap_state_file_key: ${{ secrets.TF_BOOTSTRAP_STATE_KEY }}
-      TF_VAR_aws_ami_id: ${{ secrets.AWS_AMI_ID }}
-      TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
       TF_VAR_rds_master_password: ${{ secrets.RDS_MASTER_PASSWORD }}
       TF_VAR_public_route_config: '{ cidr_block = "0.0.0.0/0" }'
-      TF_VAR_access: >-
-        {
-        ssh_cidr = "${{ secrets.ALLOWED_SSH_CIDR }}",
-        question_app_cidr = "${{ secrets.QUESTION_APP_CIDR }}",
-        submit_app_cidr = "${{ secrets.SUBMIT_APP_CIDR }}"
-        }
       TF_VAR_service_ports: >-
-        { ssh = 22, question_app = 4000, submit_app = 4200,
+        { question_app = 4000, submit_app = 4200,
         alb = 80, rds = 3306, vpc_link = 80 }
-      # The custom domain needs the GoDaddy DNS steps in deploy.yml, so CD
-      # leaves it disabled.
+      # The custom domain needs GoDaddy DNS records, which CD does not
+      # manage, so it stays disabled.
       TF_VAR_enable_custom_domain: "false"
 
     steps:
