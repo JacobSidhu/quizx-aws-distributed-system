@@ -15,7 +15,7 @@ resource "aws_eks_node_group" "node_group" {
   node_group_name = "${local.project.prefix}-node-group"
   node_role_arn   = var.eks_node_role_arn
   subnet_ids      = [aws_subnet.private_1.id, aws_subnet.private_2.id]
-  instance_types  = ["13.micro"]
+  instance_types  = ["t3.medium"]
   capacity_type   = "ON_DEMAND"
   scaling_config {
     desired_size = 2
