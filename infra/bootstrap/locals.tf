@@ -45,10 +45,10 @@ locals {
   # ----------------------------------------------------------------------------
   # Naming
   # ----------------------------------------------------------------------------
-  # "<project>-<environment>", used to scope IAM permissions by name: SQS
+  # Short prefix used to scope IAM permissions by name: SQS
   # queues, ECR repositories and EKS clusters must be named "<name_prefix>-*".
   # ----------------------------------------------------------------------------
-  name_prefix = "${local.project.name}-${local.project.environment}"
+  name_prefix = "quizx"
 
   # The main infrastructure stack keeps its state in the bootstrap bucket.
   main_state_bucket_name = coalesce(local.project.state_bucket_name, local.project.state_bucket_name)
