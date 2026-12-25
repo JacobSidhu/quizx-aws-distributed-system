@@ -1,7 +1,8 @@
 name: Infrastructure
 
-# Checks and plans infra/cluster. Runs on pushes to main, or manually from the
-# Actions tab. It never applies changes.
+# Checks, plans and applies infra/cluster. Runs on pushes to main, or manually
+# from the Actions tab. Changes are applied only by a manual run on main with
+# "apply" selected.
 
 on:
   push:
@@ -11,6 +12,14 @@ on:
       - "infra/cluster/**"
       - ".github/workflows/infra.yml"
   workflow_dispatch:
+    inputs:
+      action:
+        description: What to run
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
 
 permissions:
   id-token: write
@@ -67,4 +76,8 @@ jobs:
         run: terraform validate
 
       - name: Terraform plan
-        run: terraform plan -input=false
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Terraform apply
+        if: inputs.action == 'apply' && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false tfplan
