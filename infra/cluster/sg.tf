@@ -29,3 +29,20 @@ resource "aws_security_group" "alb_sg" {
 
   tags = local.common_tags
 }
+
+# Lets the nodes reach the interface endpoints over HTTPS.
+resource "aws_security_group" "endpoint_sg" {
+  name        = "${local.project.prefix}-vpc-endpoints"
+  description = "Security group for the interface VPC endpoints"
+  vpc_id      = aws_vpc.main.id
+
+  ingress {
+    description = "HTTPS from inside the VPC"
+    from_port   = local.project.https_port
+    to_port     = local.project.https_port
+    protocol    = "tcp"
+    cidr_blocks = [local.project.vpc_cidr]
+  }
+
+  tags = local.common_tags
+}
