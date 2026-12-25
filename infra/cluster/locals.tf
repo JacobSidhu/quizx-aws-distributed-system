@@ -29,6 +29,11 @@ locals {
     public_subnet_2_az  = "eu-west-2b"
     private_subnet_1_az = "eu-west-2a"
     private_subnet_2_az = "eu-west-2b"
+
+    # Ports the ALB listens on and forwards to.
+    alb_port          = 80
+    question_app_port = 4000
+    submit_app_port   = 4200
   }
 
   # Standard tags. The runner role's IAM rules rely on them.
