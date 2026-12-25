@@ -27,11 +27,10 @@ resource "aws_subnet" "public_2" {
 }
 
 resource "aws_subnet" "private_1" {
-  vpc_id                       = aws_vpc.main.id
-  cidr_block                   = local.project.private_subnet_1_cidr
-  availability_zone            = local.project.private_subnet_1_az
-  map_customer_ownep_on_launch = false
-  tags                         = local.common_tags
+  vpc_id            = aws_vpc.main.id
+  cidr_block        = local.project.private_subnet_1_cidr
+  availability_zone = local.project.private_subnet_1_az
+  tags              = local.common_tags
 }
 
 resource "aws_subnet" "private_2" {
