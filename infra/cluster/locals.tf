@@ -18,6 +18,8 @@ locals {
 
     # Public and private subnet ranges, all inside the VPC range.
     vpc_cidr              = "10.0.0.0/16"
+    enable_dns_support    = true
+    enable_dns_hostnames  = true
     public_subnet_1_cidr  = "10.0.0.0/24"
     public_subnet_2_cidr  = "10.0.1.0/24"
     private_subnet_1_cidr = "10.0.16.0/20"
