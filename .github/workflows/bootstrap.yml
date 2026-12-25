@@ -1,0 +1,32 @@
+name: Project Bootstrap
+on:
+  push:
+    branches: [main, feature/aws-v4]
+    paths:
+      - infra/bootstrap/**
+  workflow_dispatch:
+
+jobs:
+  terraform:
+    name: Setting Up Environment Variables
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/bootstrap
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Initialize Terraform
+        run: terraform init -backend=false
+
+      - name: Format Terraform configuration
+        run: terraform fmt -check
+
+      - name: Validate Terraform configuration
+        run: terraform validate

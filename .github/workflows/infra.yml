@@ -1,0 +1,70 @@
+name: Infrastructure
+
+# Checks and plans infra/cluster. Runs on pushes to main, or manually from the
+# Actions tab. It never applies changes.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/cluster/**"
+      - ".github/workflows/infra.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Terraform plan
+    runs-on: ubuntu-latest
+    # Provides the secrets below and must match the runner role's OIDC trust
+    # policy (infra/bootstrap/github.tf).
+    environment: quizx-env-sandbox
+    env:
+      TF_VAR_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_VAR_eks_cluster_role_arn: ${{ secrets.EKS_CLUSTER_ROLE_ARN }}
+      TF_VAR_eks_node_role_arn: ${{ secrets.EKS_NODE_ROLE_ARN }}
+    defaults:
+      run:
+        working-directory: infra/cluster
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: quizx-${{ github.job }}-${{ github.run_id }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Terraform init
+        run: >-
+          terraform init -input=false
+          -backend-config="bucket=${{ secrets.CLUSTER_BUCKET_NAME }}"
+          -backend-config="key=${{ secrets.CLUSTER_BUCKET_KEY }}"
+          -backend-config="region=${{ secrets.AWS_REGION }}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+
+      - name: Terraform format
+        run: terraform fmt -check -diff
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Terraform plan
+        run: terraform plan -input=false

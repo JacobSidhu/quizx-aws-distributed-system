@@ -1,0 +1,135 @@
+name: Continuous Integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  APP_VERSION: 4.0.0
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formatting:
+    name: Application formatting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check application formatting
+        run: >-
+          npx --yes prettier@3.6.2 --check
+          "app/**/*.{js,json,html,css}"
+          ".github/workflows/ci.yml"
+
+  bootstrap:
+    name: Bootstrap Check and Validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/bootstrap
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Terraform format (bootstrap)
+        run: terraform fmt -check -diff -recursive
+
+      - name: Terraform validate (bootstrap)
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+  infrastructure:
+    name: IaC Checks And Validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Terraform format (Main IaC)
+        run: terraform fmt -check -diff -recursive
+
+      - name: Terraform validate (Main IaC)
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+  cluster-plan:
+    name: Cluster Terraform plan
+    if: github.ref == 'refs/heads/feature/aws-v4'
+    runs-on: ubuntu-latest
+    # Provides the secrets below. The environment must allow this branch
+    # (infra/bootstrap/github.tf).
+    environment: quizx-env-sandbox
+    env:
+      TF_VAR_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_VAR_eks_cluster_role_arn: ${{ secrets.EKS_CLUSTER_ROLE_ARN }}
+      TF_VAR_eks_node_role_arn: ${{ secrets.EKS_NODE_ROLE_ARN }}
+    defaults:
+      run:
+        working-directory: infra/cluster
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configuring AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: quizx-${{ github.job }}-${{ github.run_id }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Terraform init
+        run: >-
+          terraform init -input=false
+          -backend-config="bucket=${{ secrets.CLUSTER_BUCKET_NAME }}"
+          -backend-config="key=${{ secrets.CLUSTER_BUCKET_KEY }}"
+          -backend-config="region=${{ secrets.AWS_REGION }}"
+          -backend-config="encrypt=true"
+          -backend-config="use_lockfile=true"
+
+      - name: Terraform format
+        run: terraform fmt -check -diff
+
+      - name: Terraform validate
+        run: terraform validate
+
+      # No state lock: CI cancels superseded runs, which could leave it locked.
+      - name: Terraform plan
+        run: terraform plan -input=false -lock=false

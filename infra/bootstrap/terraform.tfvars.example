@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and replace the placeholders.
+# In CI, supply the same values as TF_VAR_account_id and
+# TF_VAR_state_bucket_name instead.
+#
+# Everything else (region, names, state keys) is fixed in locals.tf.
+
+# 12-digit AWS account ID. The AWS provider refuses to run against any other
+# account.
+account_id = "<12-digit-account-id>"
+
+# S3 bucket that holds Terraform state. Must match the bucket in backend.hcl.
+state_bucket_name = "<state-bucket-name>"

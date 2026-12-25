@@ -1,0 +1,14 @@
+# Copy to backend.hcl (git-ignored), then run:
+#
+#   terraform init -backend-config=backend.hcl
+#
+# Bootstrap state has its own key, separate from the main stack's state.
+
+bucket = "<state-bucket-name>"
+key    = "projects/quizx-aws-distributed-system/terraform/state/bootstrap/terraform.tfstate"
+region = "eu-west-2"
+
+# Encrypt state at rest, and lock it with an S3 lock object (Terraform 1.10+).
+# No DynamoDB table is needed.
+encrypt      = true
+use_lockfile = true
