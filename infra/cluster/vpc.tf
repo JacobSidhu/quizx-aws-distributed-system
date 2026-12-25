@@ -1,5 +1,6 @@
 # The network everything else lives in. Subnets are in subnets.tf.
 resource "aws_vpc" "main" {
+  # Address range for the whole network; subnets are carved from it.
   cidr_block = local.project.vpc_cidr
 
   # EKS needs both for worker nodes to join the cluster.
@@ -7,4 +8,36 @@ resource "aws_vpc" "main" {
   enable_dns_hostnames = local.project.enable_dns_hostnames
 
   tags = local.common_tags
+}
+
+resource "aws_subnet" "public_1" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = local.project.public_subnet_1_cidr
+  availability_zone       = local.project.public_subnet_1_az
+  map_public_ip_on_launch = false
+  tags                    = local.common_tags
+}
+
+resource "aws_subnet" "public_2" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = local.project.public_subnet_2_cidr
+  availability_zone       = local.project.public_subnet_2_az
+  map_public_ip_on_launch = false
+  tags                    = local.common_tags
+}
+
+resource "aws_subnet" "private_1" {
+  vpc_id                          = aws_vpc.main.id
+  cidr_block                      = local.project.private_subnet_1_cidr
+  availability_zone               = local.project.private_subnet_1_az
+  map_customer_owned_ip_on_launch = false
+  tags                            = local.common_tags
+}
+
+resource "aws_subnet" "private_2" {
+  vpc_id                          = aws_vpc.main.id
+  cidr_block                      = local.project.private_subnet_2_cidr
+  availability_zone               = local.project.private_subnet_2_az
+  map_customer_owned_ip_on_launch = false
+  tags                            = local.common_tags
 }
