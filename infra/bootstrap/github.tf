@@ -92,3 +92,18 @@ resource "github_actions_environment_secret" "cluster_bucket_key" {
   secret_name = "CLUSTER_BUCKET_KEY"
   value       = local.project.main_state_key
 }
+
+# EKS role ARNs, passed to infra/cluster as TF_VAR_<name> by the workflows.
+resource "github_actions_environment_secret" "eks_cluster_role_arn" {
+  repository  = local.github.repo
+  environment = github_repository_environment.quizx_env_sandbox.environment
+  secret_name = "EKS_CLUSTER_ROLE_ARN"
+  value       = aws_iam_role.eks_service.arn
+}
+
+resource "github_actions_environment_secret" "eks_node_role_arn" {
+  repository  = local.github.repo
+  environment = github_repository_environment.quizx_env_sandbox.environment
+  secret_name = "EKS_NODE_ROLE_ARN"
+  value       = aws_iam_role.eks_node_group_service.arn
+}
