@@ -37,6 +37,7 @@ locals {
     alb_port          = 80
     question_app_port = 4000
     submit_app_port   = 4200
+    https_port        = 443
   }
 
   # Standard tags. The runner role's IAM rules rely on them.
