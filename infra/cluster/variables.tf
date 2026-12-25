@@ -11,3 +11,14 @@ variable "account_id" {
     error_message = "account_id must be a 12-digit AWS account ID."
   }
 }
+
+# IAM roles created by infra/bootstrap.
+variable "eks_cluster_role_arn" {
+  description = "ARN of the IAM role for the EKS control plane"
+  type        = string
+}
+
+variable "eks_node_role_arn" {
+  description = "ARN of the IAM role for EKS worker nodes"
+  type        = string
+}
