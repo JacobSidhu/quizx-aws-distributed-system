@@ -30,6 +30,9 @@ locals {
     private_subnet_1_az = "eu-west-2a"
     private_subnet_2_az = "eu-west-2b"
 
+    # Where the public subnets send traffic that leaves the VPC.
+    public_route_cidr = "0.0.0.0/0"
+
     # Ports the ALB listens on and forwards to.
     alb_port          = 80
     question_app_port = 4000
