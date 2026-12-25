@@ -93,6 +93,8 @@ jobs:
     environment: quizx-env-sandbox
     env:
       TF_VAR_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+      TF_VAR_eks_cluster_role_arn: ${{ secrets.EKS_CLUSTER_ROLE_ARN }}
+      TF_VAR_eks_node_role_arn: ${{ secrets.EKS_NODE_ROLE_ARN }}
     defaults:
       run:
         working-directory: infra/cluster
