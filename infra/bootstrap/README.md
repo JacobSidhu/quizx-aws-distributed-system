@@ -42,64 +42,66 @@ flowchart LR
 
 ### AWS
 
-| Resource                                       | File              | Purpose                                                          |
-| ---------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| `aws_iam_role.github_runner`                   | `iam-roles.tf`    | Role that CI assumes to run `infra/terraform`                    |
-| `aws_iam_role.eks_service`                     | `iam-roles.tf`    | EKS control plane role, trusted by `eks.amazonaws.com`           |
-| `aws_iam_role.eks_node_group_service`          | `iam-roles.tf`    | EKS worker node role, trusted by `ec2.amazonaws.com`             |
-| 13 × `aws_iam_policy.github_runner_*`          | `iam-policies.tf` | Customer-managed policies for the runner role (see below)        |
-| `aws_iam_role_policy_attachment.github_runner` | `iam-policies.tf` | Attaches all 13 policies to the runner role (`for_each`)         |
-| 4 × `aws_iam_role_policy_attachment.eks_*`     | `iam-policies.tf` | AWS-managed EKS cluster, worker, CNI and ECR pull-only policies  |
+| Resource                                       | File              | Purpose                                                         |
+| ---------------------------------------------- | ----------------- | --------------------------------------------------------------- |
+| `aws_iam_role.github_runner`                   | `iam-roles.tf`    | Role that CI assumes to run `infra/terraform`                   |
+| `aws_iam_role.eks_service`                     | `iam-roles.tf`    | EKS control plane role, trusted by `eks.amazonaws.com`          |
+| `aws_iam_role.eks_node_group_service`          | `iam-roles.tf`    | EKS worker node role, trusted by `ec2.amazonaws.com`            |
+| 13 × `aws_iam_policy.github_runner_*`          | `iam-policies.tf` | Customer-managed policies for the runner role (see below)       |
+| `aws_iam_role_policy_attachment.github_runner` | `iam-policies.tf` | Attaches all 13 policies to the runner role (`for_each`)        |
+| 4 × `aws_iam_role_policy_attachment.eks_*`     | `iam-policies.tf` | AWS-managed EKS cluster, worker, CNI and ECR pull-only policies |
 
 ### GitHub
 
-| Resource                                               | File        | Purpose                                                   |
-| ------------------------------------------------------ | ----------- | --------------------------------------------------------- |
-| `github_repository_environment.quizx_env_sandbox`      | `github.tf` | Deployment environment, limited by custom branch policies |
-| `github_repository_environment_deployment_policy.main` | `github.tf` | Allows `main` to deploy to that environment               |
-| `github_repository_environment_deployment_policy.feature_aws_v4` | `github.tf` | Allows `feature/aws-v4` to deploy to that environment |
-| `github_actions_environment_secret.aws_account_id`     | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
-| `github_actions_environment_secret.aws_deploy_role_arn` | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
-| `github_actions_environment_secret.cluster_bucket_name` | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME` |
-| `github_actions_environment_secret.cluster_bucket_key` | `github.tf` | Exposes the cluster state key as `CLUSTER_BUCKET_KEY`     |
-| `data.github_user.this`, `data.github_repository.this` | `github.tf` | Looks up the immutable owner and repository IDs           |
+| Resource                                                         | File        | Purpose                                                   |
+| ---------------------------------------------------------------- | ----------- | --------------------------------------------------------- |
+| `github_repository_environment.quizx_env_sandbox`                | `github.tf` | Deployment environment, limited by custom branch policies |
+| `github_repository_environment_deployment_policy.main`           | `github.tf` | Allows `main` to deploy to that environment               |
+| `github_repository_environment_deployment_policy.feature_aws_v4` | `github.tf` | Allows `feature/aws-v4` to deploy to that environment     |
+| `github_actions_environment_secret.aws_account_id`               | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
+| `github_actions_environment_secret.aws_deploy_role_arn`          | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
+| `github_actions_environment_secret.cluster_bucket_name`          | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME` |
+| `github_actions_environment_secret.cluster_bucket_key`           | `github.tf` | Exposes the cluster state key as `CLUSTER_BUCKET_KEY`     |
+| `github_actions_environment_secret.eks_cluster_role_arn`         | `github.tf` | Exposes the control plane role as `EKS_CLUSTER_ROLE_ARN`  |
+| `github_actions_environment_secret.eks_node_role_arn`            | `github.tf` | Exposes the node role as `EKS_NODE_ROLE_ARN`              |
+| `data.github_user.this`, `data.github_repository.this`           | `github.tf` | Looks up the immutable owner and repository IDs           |
 
 ### GitHub runner policies
 
 One policy per concern, so each can be reviewed on its own and stays within
 IAM's managed-policy size limit. The JSON lives in `iam-policy-documents.tf`.
 
-| Policy (`aws_iam_policy.`)              | Grants                                                                                     |
-| --------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `github_runner_terraform_state`         | List, read and write the main stack's state object, and manage its `.tflock` lock object   |
+| Policy (`aws_iam_policy.`)              | Grants                                                                                                                     |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `github_runner_terraform_state`         | List, read and write the main stack's state object, and manage its `.tflock` lock object                                   |
 | `github_runner_deployment`              | Wait for the project's ACM certificate, find security groups, open and close temporary SSH rules on tagged security groups |
-| `github_runner_ec2`                     | EC2 instances, VPC, subnets, routing, security groups, key pairs                           |
-| `github_runner_vpcendpoint`             | VPC endpoints                                                                              |
-| `github_runner_elbv2`                   | Application Load Balancers, target groups, listeners, rules                                |
-| `github_runner_apigateway`              | API Gateway resources                                                                      |
-| `github_runner_acm`                     | Request and manage tagged ACM certificates                                                 |
-| `github_runner_sqs`                     | Queue lifecycle for `<name_prefix>-*` queues (no message access)                           |
-| `github_runner_rds`                     | RDS instances, subnet groups, snapshots                                                    |
-| `github_runner_ecr`                     | Repository management for `<name_prefix>-*` repositories (no image push or pull)           |
-| `github_runner_eks`                     | `<name_prefix>-*` clusters and node groups, and passing the two EKS roles                  |
-| `github_runner_service_linked_roles`    | First-use creation of the ELB and API Gateway service-linked roles                         |
-| `github_runner_rds_service_linked_role` | First-use creation of the RDS service-linked role                                          |
+| `github_runner_ec2`                     | EC2 instances, VPC, subnets, routing, security groups, key pairs                                                           |
+| `github_runner_vpcendpoint`             | VPC endpoints                                                                                                              |
+| `github_runner_elbv2`                   | Application Load Balancers, target groups, listeners, rules                                                                |
+| `github_runner_apigateway`              | API Gateway resources                                                                                                      |
+| `github_runner_acm`                     | Request and manage tagged ACM certificates                                                                                 |
+| `github_runner_sqs`                     | Queue lifecycle for `<name_prefix>-*` queues (no message access)                                                           |
+| `github_runner_rds`                     | RDS instances, subnet groups, snapshots                                                                                    |
+| `github_runner_ecr`                     | Repository management for `<name_prefix>-*` repositories (no image push or pull)                                           |
+| `github_runner_eks`                     | `<name_prefix>-*` clusters and node groups, and passing the two EKS roles                                                  |
+| `github_runner_service_linked_roles`    | First-use creation of the ELB and API Gateway service-linked roles                                                         |
+| `github_runner_rds_service_linked_role` | First-use creation of the RDS service-linked role                                                                          |
 
 ## Least-privilege design
 
 The policies combine these guardrails:
 
-| Guardrail                 | Mechanism                                                                                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guardrail                 | Mechanism                                                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Federated identity        | CI authenticates with GitHub OIDC. The token's `sub` must name this repository by its immutable owner and repository IDs, and the job must run in the `quizx-env-sandbox` environment. |
-| Account lock              | The AWS provider's `allowed_account_ids` refuses to run against any other account.                                                                           |
-| Region lock               | `aws:RequestedRegion` / `ec2:Region` must equal the deployment region.                                                                                        |
-| Name scope                | ARNs limited to `<name_prefix>-*` (SQS, ECR, EKS).                                                                                                            |
-| Tag scope                 | Where supported (SQS, ACM, security groups), create calls require and manage calls check `Project`/`Environment`/`ManagedBy`.                                |
-| Controlled `iam:PassRole` | Only the two bootstrap EKS roles, and only to `eks` or `ec2`.                                                                                                 |
-| Service-linked roles      | `iam:CreateServiceLinkedRole` only for the ELB, API Gateway, RDS and EKS services.                                                                            |
-| Exact state objects       | The state policy covers only the main stack's state object and its lock object. The runner role cannot reach the bootstrap state.                            |
-| No message access         | The runner manages queue lifecycle only. It cannot send or read messages.                                                                                     |
+| Account lock              | The AWS provider's `allowed_account_ids` refuses to run against any other account.                                                                                                     |
+| Region lock               | `aws:RequestedRegion` / `ec2:Region` must equal the deployment region.                                                                                                                 |
+| Name scope                | ARNs limited to `<name_prefix>-*` (SQS, ECR, EKS).                                                                                                                                     |
+| Tag scope                 | Where supported (SQS, ACM, security groups), create calls require and manage calls check `Project`/`Environment`/`ManagedBy`.                                                          |
+| Controlled `iam:PassRole` | Only the two bootstrap EKS roles, and only to `eks` or `ec2`.                                                                                                                          |
+| Service-linked roles      | `iam:CreateServiceLinkedRole` only for the ELB, API Gateway, RDS and EKS services.                                                                                                     |
+| Exact state objects       | The state policy covers only the main stack's state object and its lock object. The runner role cannot reach the bootstrap state.                                                      |
+| No message access         | The runner manages queue lifecycle only. It cannot send or read messages.                                                                                                              |
 
 ## Configuration
 
@@ -116,7 +118,7 @@ The policies combine these guardrails:
 | ---------------------- | ------------------------------------------------------------------------------ |
 | Region                 | `eu-west-2`                                                                    |
 | Environment            | `quizx-env-sandbox`                                                            |
-| Name prefix            | `quizx-aws-distributed-system-quizx-env-sandbox` (`<project>-<environment>`)  |
+| Name prefix            | `quizx`                                                                        |
 | Main stack state key   | `projects/quizx-aws-distributed-system/terraform/state/main/terraform.tfstate` |
 | Runner role            | `quizx-github-runner-role`                                                     |
 | EKS control plane role | `quizx-eks-service-role`                                                       |
