@@ -36,13 +36,6 @@ jobs:
           "app/**/*.{js,json,html,css}"
           ".github/workflows/ci.yml"
 
-      - name: Configuring AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{secrets.AWS_BOOTSTRAP_ROLE_ARN}}
-          role-session-name: quizx-${{github.job}}-${{github.run_id}}
-          aws-region: ${{secrets.AWS_REGION}}
-
   bootstrap:
     name: Bootstrap Check and Validation
     runs-on: ubuntu-latest
@@ -53,13 +46,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Configuring AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{secrets.AWS_BOOTSTRAP_ROLE_ARN}}
-          role-session-name: quizx-${{github.job}}-${{github.run_id}}
-          aws-region: ${{secrets.AWS_REGION}}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -84,13 +70,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Configuring AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{secrets.AWS_BOOTSTRAP_ROLE_ARN}}
-          role-session-name: quizx-${{github.job}}-${{github.run_id}}
-          aws-region: ${{secrets.AWS_REGION}}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
