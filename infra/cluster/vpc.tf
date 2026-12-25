@@ -39,3 +39,30 @@ resource "aws_subnet" "private_2" {
   availability_zone = local.project.private_subnet_2_az
   tags              = local.common_tags
 }
+
+# Internet access for the public subnets, where the ALB sits.
+resource "aws_internet_gateway" "igw" {
+  vpc_id = aws_vpc.main.id
+  tags   = local.common_tags
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = local.project.public_route_cidr
+    gateway_id = aws_internet_gateway.igw.id
+  }
+
+  tags = local.common_tags
+}
+
+resource "aws_route_table_association" "public_1" {
+  subnet_id      = aws_subnet.public_1.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table_association" "public_2" {
+  subnet_id      = aws_subnet.public_2.id
+  route_table_id = aws_route_table.public.id
+}
