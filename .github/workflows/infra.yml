@@ -1,8 +1,7 @@
 name: Infrastructure
 
-# Checks, plans and applies infra/cluster. Runs on pushes to main, or manually
-# from the Actions tab. Changes are applied only by a manual run on main with
-# "apply" selected.
+# Checks, plans, applies or destroys infra/cluster, from main only. A push only
+# plans. A manual run from the Actions tab can also apply or destroy.
 
 on:
   push:
@@ -19,6 +18,7 @@ on:
         options:
           - plan
           - apply
+          - destroy
         default: plan
 
 permissions:
@@ -31,7 +31,8 @@ concurrency:
 
 jobs:
   plan:
-    name: Terraform plan
+    name: Terraform ${{ inputs.action || 'plan' }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Provides the secrets below and must match the runner role's OIDC trust
     # policy (infra/bootstrap/github.tf).
@@ -76,8 +77,11 @@ jobs:
         run: terraform validate
 
       - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan
+        run: >-
+          terraform plan -input=false -out=tfplan
+          ${{ inputs.action == 'destroy' && '-destroy' || '' }}
 
+      # Runs the saved plan, so a destroy plan destroys.
       - name: Terraform apply
-        if: inputs.action == 'apply' && github.ref == 'refs/heads/main'
+        if: inputs.action == 'apply' || inputs.action == 'destroy'
         run: terraform apply -input=false tfplan
