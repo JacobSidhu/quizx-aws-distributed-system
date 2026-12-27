@@ -34,10 +34,14 @@ locals {
     public_route_cidr = "0.0.0.0/0"
 
     # Ports the ALB listens on and forwards to.
-    alb_port          = 80
-    question_app_port = 4000
-    submit_app_port   = 4200
-    https_port        = 443
+    alb_port           = 80
+    question_app_port  = 4000
+    submit_app_port    = 4200
+    etl_app_port       = 4001
+    moderator_app_port = 4100
+    ecr_endpoint_port  = 443
+    sqs_port           = 443
+    rds_myport_port    = 3306
   }
 
   # Standard tags. The runner role's IAM rules rely on them.
