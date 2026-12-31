@@ -97,10 +97,10 @@ resource "aws_iam_policy" "github_runner_rds" {
   tags        = local.common_tags
 }
 
-# ECR repositories for the service images (name-scoped).
+# Image push to the service repositories in ecr.tf.
 resource "aws_iam_policy" "github_runner_ecr" {
   name        = "${local.project.prefix}-github-runner-ecr-policy"
-  description = "Permissions for Terraform to manage QuizX ECR repositories"
+  description = "Push images to the QuizX ECR repositories"
   policy      = jsonencode(local.github_runner_ecr_policy_document)
   tags        = local.common_tags
 }
