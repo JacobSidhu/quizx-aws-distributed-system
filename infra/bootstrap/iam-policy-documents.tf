@@ -301,34 +301,34 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
-  # GitHub runner role: ECR repositories
+  # GitHub runner role: ECR image push
   # ----------------------------------------------------------------------------
-  # Repository management only (no image push or pull), limited to
-  # repositories named "<name_prefix>-*".
+  # Push to the service repositories only. The repositories themselves are
+  # managed here in bootstrap, so the runner cannot create or delete them.
   # ----------------------------------------------------------------------------
   github_runner_ecr_policy_document = {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ManageECRRepositories"
+        # Registry-wide login. AWS does not allow a resource ARN for it.
+        Sid      = "GetEcrAuthorizationToken"
+        Effect   = "Allow"
+        Action   = "ecr:GetAuthorizationToken"
+        Resource = "*"
+      },
+      {
+        Sid    = "PushServiceImages"
         Effect = "Allow"
         Action = [
-          "ecr:CreateRepository",
-          "ecr:DeleteRepository",
-          "ecr:DescribeRepositories",
-          "ecr:TagResource",
-          "ecr:UntagResource",
-          "ecr:ListTagsForResource",
-          "ecr:PutLifecyclePolicy",
-          "ecr:GetLifecyclePolicy",
-          "ecr:DeleteLifecyclePolicy",
-          "ecr:PutImageScanningConfiguration",
-          "ecr:PutImageTagMutability",
-          "ecr:GetRepositoryPolicy",
-          "ecr:SetRepositoryPolicy",
-          "ecr:DeleteRepositoryPolicy"
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+          "ecr:InitiateLayerUpload",
+          "ecr:UploadLayerPart",
+          "ecr:CompleteLayerUpload",
+          "ecr:PutImage"
         ]
-        Resource = "arn:aws:ecr:${local.project.region}:${local.project.account_id}:repository/${local.name_prefix}-*"
+        Resource = [for repo in aws_ecr_repository.service : repo.arn]
       }
     ]
   }
