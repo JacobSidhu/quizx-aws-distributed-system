@@ -50,6 +50,15 @@ locals {
   # ----------------------------------------------------------------------------
   name_prefix = "quizx"
 
+  # Services that need an image repository, named "<prefix>/<service>".
+  ecr_services = toset([
+    "etl-consumer",
+    "flyway",
+    "moderate",
+    "question-app",
+    "submit-app",
+  ])
+
   # The main infrastructure stack keeps its state in the bootstrap bucket.
   main_state_bucket_name = coalesce(local.project.state_bucket_name, local.project.state_bucket_name)
 
