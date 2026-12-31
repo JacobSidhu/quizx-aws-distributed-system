@@ -53,18 +53,22 @@ flowchart LR
 
 ### GitHub
 
-| Resource                                                         | File        | Purpose                                                   |
-| ---------------------------------------------------------------- | ----------- | --------------------------------------------------------- |
-| `github_repository_environment.quizx_env_sandbox`                | `github.tf` | Deployment environment, limited by custom branch policies |
-| `github_repository_environment_deployment_policy.main`           | `github.tf` | Allows `main` to deploy to that environment               |
-| `github_repository_environment_deployment_policy.feature_aws_v4` | `github.tf` | Allows `feature/aws-v4` to deploy to that environment     |
-| `github_actions_environment_secret.aws_account_id`               | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment |
-| `github_actions_environment_secret.aws_deploy_role_arn`          | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`      |
-| `github_actions_environment_secret.cluster_bucket_name`          | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME` |
-| `github_actions_environment_secret.cluster_bucket_key`           | `github.tf` | Exposes the cluster state key as `CLUSTER_BUCKET_KEY`     |
-| `github_actions_environment_secret.eks_cluster_role_arn`         | `github.tf` | Exposes the control plane role as `EKS_CLUSTER_ROLE_ARN`  |
-| `github_actions_environment_secret.eks_node_role_arn`            | `github.tf` | Exposes the node role as `EKS_NODE_ROLE_ARN`              |
-| `data.github_user.this`, `data.github_repository.this`           | `github.tf` | Looks up the immutable owner and repository IDs           |
+| Resource                                                         | File        | Purpose                                                                           |
+| ---------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
+| `github_repository_environment.quizx_env_sandbox`                | `github.tf` | Deployment environment, limited by custom branch policies                         |
+| `github_repository_environment_deployment_policy.main`           | `github.tf` | Allows `main` to deploy to that environment                                       |
+| `github_repository_environment_deployment_policy.feature_aws_v4` | `github.tf` | Allows `feature/aws-v4` to deploy to that environment                             |
+| `github_actions_environment_secret.aws_account_id`               | `github.tf` | Exposes `AWS_ACCOUNT_ID` to workflows in that environment                         |
+| `github_actions_environment_secret.aws_deploy_role_arn`          | `github.tf` | Exposes the runner role ARN as `AWS_DEPLOY_ROLE_ARN`                              |
+| `github_actions_environment_secret.cluster_bucket_name`          | `github.tf` | Exposes the cluster state bucket as `CLUSTER_BUCKET_NAME`                         |
+| `github_actions_environment_secret.cluster_bucket_key`           | `github.tf` | Exposes the cluster state key as `CLUSTER_BUCKET_KEY`                             |
+| `github_actions_environment_secret.eks_cluster_role_arn`         | `github.tf` | Exposes the control plane role as `EKS_CLUSTER_ROLE_ARN`                          |
+| `github_actions_environment_secret.eks_node_role_arn`            | `github.tf` | Exposes the node role as `EKS_NODE_ROLE_ARN`                                      |
+| `github_actions_environment_variable.ecr_registry`               | `github.tf` | Exposes the registry address as `ECR_REGISTRY`                                    |
+| `github_actions_environment_variable.aws_region`                 | `github.tf` | Exposes the region as `AWS_REGION`                                                |
+| 5 × `aws_ecr_repository.service`                                 | `ecr.tf`    | One image repository per service, `quizx/<service>`: immutable tags, scan on push |
+| 5 × `aws_ecr_lifecycle_policy.service`                           | `ecr.tf`    | Expires untagged images after 7 days and keeps the 30 most recent                 |
+| `data.github_user.this`, `data.github_repository.this`           | `github.tf` | Looks up the immutable owner and repository IDs                                   |
 
 ### GitHub runner policies
 
@@ -82,7 +86,7 @@ IAM's managed-policy size limit. The JSON lives in `iam-policy-documents.tf`.
 | `github_runner_acm`                     | Request and manage tagged ACM certificates                                                                                 |
 | `github_runner_sqs`                     | Queue lifecycle for `<name_prefix>-*` queues (no message access)                                                           |
 | `github_runner_rds`                     | RDS instances, subnet groups, snapshots                                                                                    |
-| `github_runner_ecr`                     | Repository management for `<name_prefix>-*` repositories (no image push or pull)                                           |
+| `github_runner_ecr`                     | Image push to the `quizx/<service>` repositories (no repository management)                                                |
 | `github_runner_eks`                     | `<name_prefix>-*` clusters and node groups, and passing the two EKS roles                                                  |
 | `github_runner_service_linked_roles`    | First-use creation of the ELB and API Gateway service-linked roles                                                         |
 | `github_runner_rds_service_linked_role` | First-use creation of the RDS service-linked role                                                                          |
@@ -96,7 +100,7 @@ The policies combine these guardrails:
 | Federated identity        | CI authenticates with GitHub OIDC. The token's `sub` must name this repository by its immutable owner and repository IDs, and the job must run in the `quizx-env-sandbox` environment. |
 | Account lock              | The AWS provider's `allowed_account_ids` refuses to run against any other account.                                                                                                     |
 | Region lock               | `aws:RequestedRegion` / `ec2:Region` must equal the deployment region.                                                                                                                 |
-| Name scope                | ARNs limited to `<name_prefix>-*` (SQS, ECR, EKS).                                                                                                                                     |
+| Name scope                | ARNs limited to `<name_prefix>-*` (SQS, EKS) or to the exact repositories (ECR).                                                                                                       |
 | Tag scope                 | Where supported (SQS, ACM, security groups), create calls require and manage calls check `Project`/`Environment`/`ManagedBy`.                                                          |
 | Controlled `iam:PassRole` | Only the two bootstrap EKS roles, and only to `eks` or `ec2`.                                                                                                                          |
 | Service-linked roles      | `iam:CreateServiceLinkedRole` only for the ELB, API Gateway, RDS and EKS services.                                                                                                     |
@@ -127,10 +131,11 @@ The policies combine these guardrails:
 
 ### Outputs
 
-| Output                 | Description                       |
-| ---------------------- | --------------------------------- |
-| `eks_cluster_role_arn` | ARN of the EKS control plane role |
-| `eks_node_role_arn`    | ARN of the EKS worker node role   |
+| Output                 | Description                           |
+| ---------------------- | ------------------------------------- |
+| `eks_cluster_role_arn` | ARN of the EKS control plane role     |
+| `eks_node_role_arn`    | ARN of the EKS worker node role       |
+| `ecr_repository_urls`  | Image repository URL for each service |
 
 `infra/terraform` reads both through `terraform_remote_state` when it creates
 the cluster and node group.
@@ -150,7 +155,7 @@ The layout follows the [HashiCorp style guide](https://developer.hashicorp.com/t
 | `iam-policies.tf`                         | Managed policies and their attachments.                              |
 | `iam-policy-documents.tf`                 | The policy JSON, kept separate for easy review.                      |
 | `moved.tf`                                | `moved` blocks that record resource renames in state.                |
-| `outputs.tf`                              | EKS role ARNs for the main stack.                                    |
+| `outputs.tf`                              | EKS role ARNs and repository URLs.                                   |
 | `terraform.tfvars.example`                | Template for the git-ignored `terraform.tfvars`.                     |
 | `backend.hcl.example`                     | Template for the git-ignored `backend.hcl`.                          |
 | `bootstrap-principal-policy.json.example` | Example permissions for the identity that runs bootstrap.            |
