@@ -1,8 +1,8 @@
 name: Application
 
 # Builds the service and Flyway migration images and pushes them to ECR. The
-# ECR repository is created by infra.yml, so that workflow must have been
-# applied once before this one can push.
+# repositories are created by infra/bootstrap, which must have been applied
+# before this workflow can push.
 #
 # Authenticates with GitHub OIDC; no long-lived AWS keys are used.
 
@@ -26,8 +26,6 @@ concurrency:
 env:
   APP_VERSION: 4.0.0
   AWS_REGION: ${{ secrets.AWS_REGION }}
-  # Must match aws_ecr_repository.ecr in infra/terraform/ecr.tf.
-  ECR_REPOSITORY_NAME: quizx-dev-ecr-repository
 
 jobs:
   build:
@@ -63,13 +61,13 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # The repository has immutable tags, so every image gets a unique
-      # "<service>-<version>-<commit>" tag that is never overwritten.
+      # Each service has its own repository, "quizx/<service>". Tags are
+      # immutable, so every image gets a unique "<version>-<commit>" tag.
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
           push: true
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_NAME }}:${{ matrix.service }}-${{ env.APP_VERSION }}-${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/quizx/${{ matrix.service }}:${{ env.APP_VERSION }}-${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
