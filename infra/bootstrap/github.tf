@@ -107,3 +107,19 @@ resource "github_actions_environment_secret" "eks_node_role_arn" {
   secret_name = "EKS_NODE_ROLE_ARN"
   value       = aws_iam_role.eks_node_group_service.arn
 }
+
+# Where app.yml pushes images. Neither value is sensitive, so they are
+# variables, which stay readable in logs.
+resource "github_actions_environment_variable" "ecr_registry" {
+  repository    = local.github.repo
+  environment   = github_repository_environment.quizx_env_sandbox.environment
+  variable_name = "ECR_REGISTRY"
+  value         = "${local.project.account_id}.dkr.ecr.${local.project.region}.amazonaws.com"
+}
+
+resource "github_actions_environment_variable" "aws_region" {
+  repository    = local.github.repo
+  environment   = github_repository_environment.quizx_env_sandbox.environment
+  variable_name = "AWS_REGION"
+  value         = local.project.region
+}
