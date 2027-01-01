@@ -334,6 +334,122 @@ locals {
   }
 
   # ----------------------------------------------------------------------------
+  # GitHub runner role: KMS keys
+  # ----------------------------------------------------------------------------
+  # Key IDs are random, so access is scoped by tag: new keys must carry the
+  # project tags, and only keys that carry them can be managed.
+  # ----------------------------------------------------------------------------
+  github_runner_kms_policy_document = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "CreateTaggedProjectKeys"
+        Effect = "Allow"
+        Action = [
+          "kms:CreateKey",
+          "kms:TagResource"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestTag/Project"     = local.project.name
+            "aws:RequestTag/Environment" = local.project.environment
+            "aws:RequestTag/ManagedBy"   = local.project.managedby
+          }
+        }
+      },
+      {
+        # CreateGrant lets EKS use the key to encrypt Kubernetes Secrets.
+        Sid    = "ManageTaggedProjectKeys"
+        Effect = "Allow"
+        Action = [
+          "kms:DescribeKey",
+          "kms:GetKeyPolicy",
+          "kms:GetKeyRotationStatus",
+          "kms:EnableKeyRotation",
+          "kms:DisableKeyRotation",
+          "kms:UpdateKeyDescription",
+          "kms:ListResourceTags",
+          "kms:TagResource",
+          "kms:UntagResource",
+          "kms:CreateGrant",
+          "kms:ScheduleKeyDeletion",
+          "kms:CancelKeyDeletion"
+        ]
+        Resource = "arn:aws:kms:${local.project.region}:${local.project.account_id}:key/*"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceTag/Project"     = local.project.name
+            "aws:ResourceTag/Environment" = local.project.environment
+          }
+        }
+      }
+    ]
+  }
+
+  # ----------------------------------------------------------------------------
+  # GitHub runner role: Secrets Manager
+  # ----------------------------------------------------------------------------
+  # Limited to secrets named "<name_prefix>-*". GetSecretValue is needed because
+  # Terraform reads a secret version back when it refreshes state.
+  # ----------------------------------------------------------------------------
+  github_runner_secretsmanager_policy_document = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ManageProjectSecrets"
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:CreateSecret",
+          "secretsmanager:UpdateSecret",
+          "secretsmanager:DeleteSecret",
+          "secretsmanager:DescribeSecret",
+          "secretsmanager:GetResourcePolicy",
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:ListSecretVersionIds",
+          "secretsmanager:UpdateSecretVersionStage",
+          "secretsmanager:TagResource",
+          "secretsmanager:UntagResource"
+        ]
+        Resource = "arn:aws:secretsmanager:${local.project.region}:${local.project.account_id}:secret:${local.name_prefix}-*"
+      }
+    ]
+  }
+
+  # ----------------------------------------------------------------------------
+  # GitHub runner role: S3 project buckets
+  # ----------------------------------------------------------------------------
+  # Bucket configuration only, for buckets named "<name_prefix>-*". No object
+  # access. The state bucket has its own policy.
+  # ----------------------------------------------------------------------------
+  github_runner_s3_policy_document = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ManageProjectBuckets"
+        Effect = "Allow"
+        Action = [
+          "s3:CreateBucket",
+          "s3:DeleteBucket",
+          "s3:ListBucket",
+          "s3:GetBucket*",
+          "s3:GetAccelerateConfiguration",
+          "s3:GetEncryptionConfiguration",
+          "s3:GetLifecycleConfiguration",
+          "s3:GetReplicationConfiguration",
+          "s3:PutBucketTagging",
+          "s3:PutBucketPublicAccessBlock",
+          "s3:ListTagsForResource",
+          "s3:TagResource",
+          "s3:UntagResource"
+        ]
+        Resource = "arn:aws:s3:::${local.name_prefix}-*"
+      }
+    ]
+  }
+
+  # ----------------------------------------------------------------------------
   # GitHub runner role: ACM certificates
   # ----------------------------------------------------------------------------
   # New certificates must be requested with the project tags, and existing ones
