@@ -105,6 +105,30 @@ resource "aws_iam_policy" "github_runner_ecr" {
   tags        = local.common_tags
 }
 
+# KMS keys (tag-scoped).
+resource "aws_iam_policy" "github_runner_kms" {
+  name        = "${local.project.prefix}-github-runner-kms-policy"
+  description = "Permissions for Terraform to manage QuizX KMS keys"
+  policy      = jsonencode(local.github_runner_kms_policy_document)
+  tags        = local.common_tags
+}
+
+# Secrets Manager secrets (name-scoped).
+resource "aws_iam_policy" "github_runner_secretsmanager" {
+  name        = "${local.project.prefix}-github-runner-secretsmanager-policy"
+  description = "Permissions for Terraform to manage QuizX secrets"
+  policy      = jsonencode(local.github_runner_secretsmanager_policy_document)
+  tags        = local.common_tags
+}
+
+# S3 project buckets (name-scoped).
+resource "aws_iam_policy" "github_runner_s3" {
+  name        = "${local.project.prefix}-github-runner-s3-policy"
+  description = "Permissions for Terraform to manage QuizX S3 buckets"
+  policy      = jsonencode(local.github_runner_s3_policy_document)
+  tags        = local.common_tags
+}
+
 # EKS clusters and node groups, plus passing the bootstrap EKS roles.
 resource "aws_iam_policy" "github_runner_eks" {
   name        = "${local.project.prefix}-github-runner-eks-policy"
@@ -142,6 +166,9 @@ resource "aws_iam_role_policy_attachment" "github_runner" {
     sqs                  = aws_iam_policy.github_runner_sqs.arn
     rds                  = aws_iam_policy.github_runner_rds.arn
     ecr                  = aws_iam_policy.github_runner_ecr.arn
+    kms                  = aws_iam_policy.github_runner_kms.arn
+    secretsmanager       = aws_iam_policy.github_runner_secretsmanager.arn
+    s3                   = aws_iam_policy.github_runner_s3.arn
     eks                  = aws_iam_policy.github_runner_eks.arn
     service_linked_roles = aws_iam_policy.github_runner_service_linked_roles.arn
     rds_service_role     = aws_iam_policy.github_runner_rds_service_linked_role.arn
